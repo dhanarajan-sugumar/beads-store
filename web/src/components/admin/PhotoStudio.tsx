@@ -12,7 +12,6 @@ import {
   Layers,
   Image as ImageIcon,
   Key,
-  ShieldCheck,
   Eye,
   EyeOff,
   Flame,
@@ -23,10 +22,26 @@ import {
   EXPORT_PRESETS,
   STUDIO_BACKGROUNDS,
 } from '@/utils/photoStudio';
+import {
+  runLocalJewelleryPrep,
+  type JewelleryPrepResponse,
+} from '@/utils/jewelleryPrepApi';
 
 const LOCAL_STORAGE_KEY_NAME = 'photoroom_api_key';
 
+type StudioEngine = 'local' | 'photoroom';
+
 export const PhotoStudio: React.FC = () => {
+  // Engine selection: default to Local Amazon Prep (free, offline, Python rembg)
+  const [engine, setEngine] = useState<StudioEngine>('local');
+  const [localSku, setLocalSku] = useState<string>('');
+  const [localModel, setLocalModel] = useState<string>('isnet-general-use');
+  const [localSize, setLocalSize] = useState<number>(2000);
+  const [localSoftShadow, setLocalSoftShadow] = useState<boolean>(false);
+  const [localEnhance, setLocalEnhance] = useState<boolean>(false);
+  const [localEdgeFadePx, setLocalEdgeFadePx] = useState<number>(0);
+  const [localResult, setLocalResult] = useState<JewelleryPrepResponse | null>(null);
+
   // PhotoRoom API configuration state
   const [apiKey, setApiKey] = useState<string>(() => {
     return localStorage.getItem(LOCAL_STORAGE_KEY_NAME) || '';
@@ -77,12 +92,46 @@ export const PhotoStudio: React.FC = () => {
     };
   }, [originalImageUrl]);
 
+  const runLocalPrep = useCallback(
+    async (file: File) => {
+      setIsProcessing(true);
+      setProcessingStage(
+        `Removing background (${localModel}) & validating Amazon Marketplace compliance...`
+      );
+      setErrorMessage(null);
+      setExportSuccessNotice(null);
+
+      try {
+        const result = await runLocalJewelleryPrep(file, {
+          sku: localSku.trim() || undefined,
+          size: localSize,
+          model: localModel,
+          softShadow: localSoftShadow,
+          enhance: localEnhance,
+          edgeFadePx: localEdgeFadePx,
+        });
+        setLocalResult(result);
+        setExportSuccessNotice(
+          `Generated ${result.filename} (${result.validation.output_width}×${result.validation.output_height}, ${(result.validation.file_size_bytes / 1024).toFixed(0)} KB, fill ${result.validation.fill_percentage.toFixed(1)}%).`
+        );
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Local Amazon Prep failed.';
+        setErrorMessage(msg);
+      } finally {
+        setIsProcessing(false);
+      }
+    },
+    [localSku, localSize, localModel, localSoftShadow, localEnhance, localEdgeFadePx]
+  );
+
   /**
    * Handles raw photo selection
    */
   const handleSelectFile = useCallback((file: File) => {
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage('Please select a valid image file (JPG, PNG, or WebP).');
+    const isHeic = /\.(heic|heif)$/i.test(file.name);
+    if (!file.type.startsWith('image/') && !isHeic) {
+      setErrorMessage('Please select a valid image file (JPG, PNG, WebP, or HEIC).');
       return;
     }
 
@@ -91,6 +140,7 @@ export const PhotoStudio: React.FC = () => {
     setExportSuccessNotice(null);
     setCutoutImgElement(null);
     setCutoutBlob(null);
+    setLocalResult(null);
 
     if (originalImageUrl) {
       URL.revokeObjectURL(originalImageUrl);
@@ -98,7 +148,11 @@ export const PhotoStudio: React.FC = () => {
 
     const objUrl = URL.createObjectURL(file);
     setOriginalImageUrl(objUrl);
-  }, [originalImageUrl]);
+
+    if (engine === 'local') {
+      void runLocalPrep(file);
+    }
+  }, [originalImageUrl, engine, runLocalPrep]);
 
   const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -355,6 +409,75 @@ export const PhotoStudio: React.FC = () => {
     setExportSuccessNotice(`Downloaded ${filename} (Transparent PNG)!`);
   };
 
+  const handleDownloadLocalResult = () => {
+    if (!localResult) return;
+    const link = document.createElement('a');
+    link.href = localResult.image_data_url;
+    link.download = localResult.filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setExportSuccessNotice(`Downloaded ${localResult.filename} for Amazon!`);
+  };
+
+  const handleDownloadLocalMadhisStorefront = async () => {
+    if (!localResult) return;
+    const preset = EXPORT_PRESETS.storefront;
+    setIsExporting(preset.id);
+    setExportSuccessNotice(null);
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to load processed image for storefront export.'));
+        el.src = localResult.image_data_url;
+      });
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = preset.width;
+      exportCanvas.height = preset.height;
+      const ctx = exportCanvas.getContext('2d');
+      if (!ctx) throw new Error('Could not initialize canvas context.');
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, preset.width, preset.height);
+
+      const scale = Math.min(preset.width / img.naturalWidth, preset.height / img.naturalHeight);
+      const drawW = Math.round(img.naturalWidth * scale);
+      const drawH = Math.round(img.naturalHeight * scale);
+      const drawX = Math.round((preset.width - drawW) / 2);
+      const drawY = Math.round((preset.height - drawH) / 2);
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        exportCanvas.toBlob(resolve, preset.format, preset.defaultQuality)
+      );
+      if (!blob) throw new Error('Storefront WebP export failed.');
+
+      const filename = `${localResult.sku}-${preset.suffix}.${preset.extension}`;
+      const downloadUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(downloadUrl);
+
+      setExportSuccessNotice(
+        `Downloaded ${filename} for Madhis Handcrafts (${preset.width}×${preset.height}px WebP)!`
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Storefront export failed.');
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   const handleReset = () => {
     if (originalImageUrl) {
       URL.revokeObjectURL(originalImageUrl);
@@ -363,6 +486,7 @@ export const PhotoStudio: React.FC = () => {
     setOriginalImageUrl(null);
     setCutoutImgElement(null);
     setCutoutBlob(null);
+    setLocalResult(null);
     setErrorMessage(null);
     setExportSuccessNotice(null);
     setFillRatioPercent(85);
@@ -372,24 +496,18 @@ export const PhotoStudio: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white px-5 py-4 rounded-2xl shadow-xs border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-50 text-purple-900 border border-purple-200">
-              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-              PhotoRoom API Cloud Studio
-            </span>
-            <span className="text-xs text-gray-400">•</span>
-            <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              Commercial E-Commerce Quality
+            <h2 className="text-lg sm:text-xl font-serif font-bold text-gray-900">
+              Marketplace Photo Studio
+            </h2>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-200">
+              Beta
             </span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-gray-900 mt-1">
-            Jewellery Background Isolator & Marketplace Exporter
-          </h2>
-          <p className="text-xs sm:text-sm text-gray-600 mt-0.5 max-w-2xl">
-            Cleanly isolates necklaces, bracelets, and display busts via PhotoRoom API, then formats them for Amazon, Flipkart, Meesho, and Madhis Handcrafts.
+          <p className="text-xs text-gray-600 mt-0.5">
+            Isolate necklaces &amp; bracelets onto pure white for Amazon, Flipkart, Meesho, and Madhis Handcrafts.
           </p>
         </div>
 
@@ -397,7 +515,7 @@ export const PhotoStudio: React.FC = () => {
           <button
             type="button"
             onClick={handleReset}
-            className="self-start md:self-auto min-h-[40px] px-3.5 py-2 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
+            className="self-start sm:self-auto min-h-[38px] px-3.5 py-1.5 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Process Another Photo</span>
@@ -405,72 +523,212 @@ export const PhotoStudio: React.FC = () => {
         )}
       </div>
 
-      {/* PHOTOROOM API KEY & SANDBOX CONTROLS */}
+      {/* ENGINE SWITCHER & CONFIGURATION */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl shadow-xs border border-gray-200 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Key className="w-4 h-4 text-purple-600" />
-            <h3 className="font-semibold text-sm text-gray-900">
-              PhotoRoom API Configuration
-            </h3>
-          </div>
-
-          {/* Sandbox Toggle */}
-          <label className="inline-flex items-center gap-2.5 cursor-pointer select-none bg-stone-50 px-3 py-1.5 rounded-xl border border-stone-200">
-            <input
-              type="checkbox"
-              checked={isSandbox}
-              onChange={(e) => setIsSandbox(e.target.checked)}
-              className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
-            />
-            <span className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-              <span>Sandbox Mode (Free Testing • Watermarked)</span>
-              {isSandbox ? (
-                <span className="text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                  0 Credits Consumed
-                </span>
-              ) : (
-                <span className="text-[10px] font-bold uppercase bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Flame className="w-3 h-3 text-amber-600" />
-                  Consumes 1 Credit
-                </span>
-              )}
-            </span>
-          </label>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative flex-1">
-            <input
-              type={showApiKey ? 'text' : 'password'}
-              value={apiKey}
-              onChange={(e) => handleApiKeyChange(e.target.value)}
-              placeholder="Paste your PhotoRoom API key (e.g. 5a1b...)"
-              className="w-full min-h-[42px] pl-3.5 pr-10 py-2 rounded-xl border border-gray-300 focus:border-purple-600 focus:ring-2 focus:ring-purple-600/20 text-xs font-mono outline-none transition-colors"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+          <div className="flex items-center gap-2 bg-stone-100 p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => setShowApiKey(!showApiKey)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+              onClick={() => setEngine('local')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                engine === 'local'
+                  ? 'bg-white text-stone-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
             >
-              {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              Local Amazon Prep (Free • Offline)
+            </button>
+            <button
+              type="button"
+              onClick={() => setEngine('photoroom')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                engine === 'photoroom'
+                  ? 'bg-white text-stone-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              PhotoRoom Cloud API
             </button>
           </div>
 
-          <a
-            href="https://app.photoroom.com/api-dashboard"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold text-center transition-colors shrink-0"
-          >
-            Get Key from PhotoRoom Dashboard ↗
-          </a>
+          <span className="text-[11px] text-stone-500">
+            {engine === 'local'
+              ? 'Runs locally via Python rembg — unlimited photos, 0 API credits'
+              : 'Uses PhotoRoom Cloud API key'}
+          </span>
         </div>
 
-        <p className="text-[11px] text-stone-500">
-          🔒 Your API key is stored safely in your browser session and sent directly to PhotoRoom over encrypted SSL. Keep <strong>Sandbox Mode</strong> checked while testing to protect your 10 production credits!
-        </p>
+        {engine === 'local' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                SKU (optional)
+              </label>
+              <input
+                type="text"
+                value={localSku}
+                onChange={(e) => setLocalSku(e.target.value)}
+                placeholder="e.g. NL-104 (auto from filename)"
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-gray-300 text-xs outline-none focus:border-purple-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                Segmentation Model
+              </label>
+              <select
+                value={localModel}
+                onChange={(e) => setLocalModel(e.target.value)}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-gray-300 text-xs bg-white outline-none focus:border-purple-600"
+              >
+                <option value="isnet-general-use">isnet-general-use (Recommended)</option>
+                <option value="u2net">u2net</option>
+                <option value="birefnet-general">birefnet-general</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                Canvas Size
+              </label>
+              <select
+                value={localSize}
+                onChange={(e) => setLocalSize(Number(e.target.value))}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-gray-300 text-xs bg-white outline-none focus:border-purple-600"
+              >
+                <option value={2000}>2000 × 2000 px (Amazon Zoom)</option>
+                <option value={2500}>2500 × 2500 px (HD Zoom)</option>
+                <option value={1500}>1500 × 1500 px</option>
+                <option value={1000}>1000 × 1000 px (Minimum)</option>
+              </select>
+            </div>
+
+            <label className="inline-flex items-center gap-2 min-h-[38px] px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer text-xs font-medium text-stone-800">
+              <input
+                type="checkbox"
+                checked={localSoftShadow}
+                onChange={(e) => setLocalSoftShadow(e.target.checked)}
+                className="w-4 h-4 accent-purple-600 rounded"
+              />
+              <span>Soft Contact Shadow</span>
+            </label>
+
+            <label className="inline-flex items-center gap-2 min-h-[38px] px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer text-xs font-medium text-stone-800">
+              <input
+                type="checkbox"
+                checked={localEnhance}
+                onChange={(e) => setLocalEnhance(e.target.checked)}
+                className="w-4 h-4 accent-purple-600 rounded"
+              />
+              <span>Colour-Safe Enhance</span>
+            </label>
+
+            {/* Natural Edge Fade / Surface Blend Slider */}
+            <div className="sm:col-span-2 lg:col-span-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-gray-100">
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <label
+                    htmlFor="local-edge-fade-slider"
+                    className="font-semibold text-stone-700"
+                  >
+                    Natural Edge Fade / Surface Blend
+                  </label>
+                  <span className="font-mono text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
+                    {localEdgeFadePx === 0 ? '0 px (Pure Cutout)' : `${localEdgeFadePx} px`}
+                  </span>
+                </div>
+                <input
+                  id="local-edge-fade-slider"
+                  type="range"
+                  min={0}
+                  max={50}
+                  step={5}
+                  value={localEdgeFadePx}
+                  onChange={(e) => setLocalEdgeFadePx(Number(e.target.value))}
+                  className="w-full accent-purple-600 cursor-pointer"
+                />
+                <p className="text-[11px] text-stone-500">
+                  Retains a softened, neutralised surface transition around beads &amp; clasps and fades smoothly to pure #FFFFFF.
+                </p>
+              </div>
+
+              {rawFile && (
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => void runLocalPrep(rawFile)}
+                  className="min-h-[38px] px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition-colors"
+                >
+                  Re-process Photo
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Key className="w-4 h-4 text-purple-600" />
+                <h3 className="font-semibold text-sm text-gray-900">
+                  PhotoRoom API Configuration
+                </h3>
+              </div>
+
+              {/* Sandbox Toggle */}
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none bg-stone-50 px-3 py-1.5 rounded-xl border border-stone-200">
+                <input
+                  type="checkbox"
+                  checked={isSandbox}
+                  onChange={(e) => setIsSandbox(e.target.checked)}
+                  className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                  <span>Sandbox Mode (Free Testing • Watermarked)</span>
+                  {isSandbox ? (
+                    <span className="text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                      0 Credits Consumed
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Flame className="w-3 h-3 text-amber-600" />
+                      Consumes 1 Credit
+                    </span>
+                  )}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="relative flex-1">
+                <input
+                  type={showApiKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => handleApiKeyChange(e.target.value)}
+                  placeholder="Paste your PhotoRoom API key (e.g. 5a1b...)"
+                  className="w-full min-h-[42px] pl-3.5 pr-10 py-2 rounded-xl border border-gray-300 focus:border-purple-600 focus:ring-2 focus:ring-purple-600/20 text-xs font-mono outline-none transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey(!showApiKey)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                >
+                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              <a
+                href="https://app.photoroom.com/api-dashboard"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold text-center transition-colors shrink-0"
+              >
+                Get Key from PhotoRoom Dashboard ↗
+              </a>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Error Notice */}
@@ -552,7 +810,7 @@ export const PhotoStudio: React.FC = () => {
               <input
                 id="studio-file-upload"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,.heic,.heif"
                 onChange={handleFileInputChange}
                 className="sr-only"
               />
@@ -560,25 +818,204 @@ export const PhotoStudio: React.FC = () => {
 
             {/* Quick Specs Callout */}
             <div className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-left">
-              <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
-                <p className="text-[10px] font-bold uppercase text-stone-500">PhotoRoom Cloud AI</p>
-                <p className="text-xs text-stone-700 mt-0.5">High-fidelity edge detection for jewellery.</p>
-              </div>
-              <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
-                <p className="text-[10px] font-bold uppercase text-stone-500">Free Sandbox Mode</p>
-                <p className="text-xs text-stone-700 mt-0.5">Test 1000s of images free with watermark.</p>
-              </div>
-              <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
-                <p className="text-[10px] font-bold uppercase text-stone-500">Marketplace Ready</p>
-                <p className="text-xs text-stone-700 mt-0.5">2000×2000 Amazon JPEG + 1080×1350 Madhis WebP.</p>
-              </div>
+              {engine === 'local' ? (
+                <>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">Free &amp; Offline</p>
+                    <p className="text-xs text-stone-700 mt-0.5">Runs locally with unlimited photos &amp; ₹0 API cost.</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">Jewellery-Aware</p>
+                    <p className="text-xs text-stone-700 mt-0.5">Preserves inner loops, clasps &amp; translucent beads.</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">Amazon Validated</p>
+                    <p className="text-xs text-stone-700 mt-0.5">Pure #FFFFFF borders, sRGB, ≥85% fill check.</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">PhotoRoom Cloud AI</p>
+                    <p className="text-xs text-stone-700 mt-0.5">High-fidelity edge detection for jewellery.</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">Free Sandbox Mode</p>
+                    <p className="text-xs text-stone-700 mt-0.5">Test 1000s of images free with watermark.</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+                    <p className="text-[10px] font-bold uppercase text-stone-500">Marketplace Ready</p>
+                    <p className="text-xs text-stone-700 mt-0.5">2000×2000 Amazon JPEG + 1080×1350 Madhis WebP.</p>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* STEP 2: Raw Photo Preview & Trigger PhotoRoom Button (if uploaded but not yet segmented) */}
-      {rawFile && !cutoutImgElement && !isProcessing && (
+      {/* STEP 2A: Local Amazon Prep Output & Validation Report */}
+      {engine === 'local' && rawFile && !isProcessing && (
+        <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-gray-200 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+            {/* Original Photo */}
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                Original Upload ({rawFile.name})
+              </p>
+              <div className="aspect-square rounded-xl overflow-hidden border border-stone-200 bg-stone-50 flex items-center justify-center">
+                {originalImageUrl && (
+                  <img
+                    src={originalImageUrl}
+                    alt="Original jewellery upload"
+                    className="w-full h-full object-contain"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Amazon Output */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  Amazon Output {localResult ? `(${localResult.filename})` : ''}
+                </p>
+                {localResult && (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                      localResult.status === 'PASS'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : localResult.status === 'PASS_WITH_REVIEW'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-red-100 text-red-800'
+                    }`}
+                  >
+                    {localResult.status}
+                  </span>
+                )}
+              </div>
+
+              <div className="aspect-square rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center">
+                {localResult ? (
+                  <img
+                    src={localResult.image_data_url}
+                    alt="Amazon compliant jewellery output"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <p className="text-xs text-stone-400 px-4 text-center">
+                    Click &ldquo;Process Photo&rdquo; below to generate the pure-white Amazon output.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {localResult && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
+              <div>
+                <p className="text-[10px] uppercase text-stone-500 font-bold">Dimensions</p>
+                <p className="font-semibold text-stone-900">
+                  {localResult.validation.output_width} × {localResult.validation.output_height}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-stone-500 font-bold">File Size</p>
+                <p className="font-semibold text-stone-900">
+                  {(localResult.validation.file_size_bytes / 1024).toFixed(0)} KB
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-stone-500 font-bold">Product Fill</p>
+                <p className="font-semibold text-stone-900">
+                  {localResult.validation.fill_percentage.toFixed(1)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-stone-500 font-bold">White Border</p>
+                <p className="font-semibold text-stone-900">
+                  {localResult.validation.corners_edges_white ? 'Pure (255,255,255)' : 'Failed'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-stone-500 font-bold">Colour Profile</p>
+                <p className="font-semibold text-stone-900">
+                  {localResult.validation.color_profile_srgb ? 'sRGB OK' : 'Non-sRGB'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {localResult && localResult.diagnostics.review_reasons.length > 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              <strong>Manual Review Flag:</strong>{' '}
+              {localResult.diagnostics.review_reasons.join(', ')}
+            </div>
+          )}
+
+          {localResult && localResult.diagnostics.warnings.length > 0 && (
+            <div className="px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-700">
+              {localResult.diagnostics.warnings
+                .map((w) => {
+                  const translucentMatch = w.match(/^TRANSLUCENT_BEADS_DETECTED\((\d+%)\)$/);
+                  if (translucentMatch) {
+                    return `Translucent beads detected (${translucentMatch[1]}) — natural glass transparency preserved`;
+                  }
+                  if (w === 'UPSCALED_FROM_LOW_RES') {
+                    return 'Source photo was smaller than target canvas and was upscaled';
+                  }
+                  if (w === 'NEAR_WHITE_PRODUCT_EDGE') {
+                    return 'Light-coloured outer beads sit close to pure white';
+                  }
+                  return w;
+                })
+                .join(' • ')}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+            {!localResult && (
+              <button
+                type="button"
+                onClick={() => void runLocalPrep(rawFile)}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Process Photo Now</span>
+              </button>
+            )}
+
+            {localResult && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadLocalResult}
+                  className="min-h-[42px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download for Amazon ({localResult.filename})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadLocalMadhisStorefront()}
+                  disabled={isExporting === EXPORT_PRESETS.storefront.id}
+                  className="min-h-[42px] px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>
+                    {isExporting === EXPORT_PRESETS.storefront.id
+                      ? 'Exporting WebP...'
+                      : 'Download for Madhis Handcrafts (4:5 WebP)'}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2B: Raw Photo Preview & Trigger PhotoRoom Button (PhotoRoom engine only) */}
+      {engine === 'photoroom' && rawFile && !cutoutImgElement && !isProcessing && (
         <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-200 space-y-6">
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <div className="w-48 h-48 rounded-xl overflow-hidden border border-stone-200 bg-stone-50 shrink-0 flex items-center justify-center shadow-xs">
@@ -635,7 +1072,9 @@ export const PhotoStudio: React.FC = () => {
         <div className="bg-white p-12 rounded-2xl shadow-xs border border-gray-200 text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-full border-4 border-purple-200 border-t-purple-600 animate-spin" />
           <h3 className="font-serif font-bold text-lg text-gray-900">
-            PhotoRoom Cloud AI is isolating your jewellery...
+            {engine === 'local'
+              ? 'Local Python AI is isolating your jewellery...'
+              : 'PhotoRoom Cloud AI is isolating your jewellery...'}
           </h3>
           <p className="text-xs text-gray-600 max-w-md mx-auto">{processingStage}</p>
         </div>

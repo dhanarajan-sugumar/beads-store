@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Product, ProductCategory, StockStatus } from '@/types/database';
 import { compressImageToWebP } from '@/utils/imageCompressor';
 import { setCoverImage, moveImage } from '@/utils/productImages';
+import { dataUrlToFile, runLocalJewelleryPrep } from '@/utils/jewelleryPrepApi';
 
 interface ProductFormModalProps {
   product: Product | null; // null for add mode, Product for edit mode
@@ -49,6 +50,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [newUrlInput, setNewUrlInput] = useState<string>('');
 
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [autoPrepAmazon, setAutoPrepAmazon] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -121,10 +123,21 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       const uploadedUrls: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploadProgress(`Compressing image ${i + 1} of ${files.length} (${file.name})...`);
+        let sourceFile = files[i];
+        if (autoPrepAmazon) {
+          setUploadProgress(
+            `Removing background & formatting ${i + 1} of ${files.length} (${sourceFile.name})...`
+          );
+          const prepped = await runLocalJewelleryPrep(sourceFile, {
+            sku: sku.trim() || undefined,
+            imageType: images.length + i === 0 ? 'MAIN' : `PT${String(images.length + i).padStart(2, '0')}`,
+          });
+          sourceFile = dataUrlToFile(prepped.image_data_url, prepped.filename);
+        }
 
-        const compressedBlob = await compressImageToWebP(file, {
+        setUploadProgress(`Compressing image ${i + 1} of ${files.length} (${sourceFile.name})...`);
+
+        const compressedBlob = await compressImageToWebP(sourceFile, {
           maxDimension: 1200,
           initialQuality: 0.85,
           maxSizeBytes: 200 * 1024,
@@ -439,19 +452,37 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 id="image-upload-input"
               />
 
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-800 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 transition-colors flex items-center gap-1.5 shrink-0"
-              >
-                {uploadingImage ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-primary-600" />
-                ) : (
-                  <Upload className="w-4 h-4 text-primary-700" />
-                )}
-                <span>{uploadingImage ? 'Uploading...' : '+ Upload Photos'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-[11px] font-medium text-stone-700 cursor-pointer"
+                  title="Runs local Python background removal to produce a pure-white Amazon-compliant image before uploading"
+                >
+                  <input
+                    type="checkbox"
+                    checked={autoPrepAmazon}
+                    onChange={(e) => setAutoPrepAmazon(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-primary-700 rounded"
+                  />
+                  <span>Auto White-BG Prep</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800">
+                    Beta
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={uploadingImage}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-800 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 transition-colors flex items-center gap-1.5 shrink-0"
+                >
+                  {uploadingImage ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-primary-600" />
+                  ) : (
+                    <Upload className="w-4 h-4 text-primary-700" />
+                  )}
+                  <span>{uploadingImage ? 'Uploading...' : '+ Upload Photos'}</span>
+                </button>
+              </div>
             </div>
 
             {uploadProgress && (

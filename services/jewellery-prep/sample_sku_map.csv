@@ -1,0 +1,5 @@
+filename,sku,image_type
+necklace_01.jpg,JWL-NECK-001,MAIN
+necklace_01_detail.jpg,JWL-NECK-001,PT01
+sub/bracelet_crystal.heic,JWL-BRAC-002,MAIN
+sub/bracelet_crystal_clasp.png,JWL-BRAC-002,PT01
