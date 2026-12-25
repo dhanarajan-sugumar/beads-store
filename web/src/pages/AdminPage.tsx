@@ -464,7 +464,7 @@ export const AdminPage: React.FC = () => {
               activeTab === 'studio' ? 'bg-amber-400/20 text-amber-200' : 'bg-amber-100 text-amber-800'
             }`}
           >
-            AI
+            Beta
           </span>
         </button>
       </div>
