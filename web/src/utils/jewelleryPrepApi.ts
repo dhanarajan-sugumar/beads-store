@@ -87,12 +87,68 @@ export function dataUrlToFile(dataUrl: string, filename: string): File {
 }
 
 const PREP_API_BASE = (import.meta.env.VITE_JEWELLERY_PREP_URL || '').replace(/\/+$/, '');
+const MAX_UPLOAD_SIDE_PX = 2500;
+
+/**
+ * Fire-and-forget health check to wake a scaled-to-zero Cloud Run container
+ * while the user is selecting an image.
+ */
+export async function warmupJewelleryPrep(): Promise<void> {
+  try {
+    await fetch(`${PREP_API_BASE}/api/jewellery-prep/health`, { method: 'GET' });
+  } catch {
+    // Ignore warm-up errors; actual prep call surfaces actionable errors.
+  }
+}
+
+async function prepareUploadDataUrl(file: File): Promise<string> {
+  // Skip canvas downscaling for HEIC/HEIF (browser Image decoding varies) and small files
+  if (/\.(heic|heif)$/i.test(file.name)) {
+    return readFileAsDataUrl(file);
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+
+      const longestSide = Math.max(img.naturalWidth, img.naturalHeight);
+      if (longestSide <= MAX_UPLOAD_SIDE_PX) {
+        return readFileAsDataUrl(file);
+      }
+
+      const scale = MAX_UPLOAD_SIDE_PX / longestSide;
+      const targetW = Math.round(img.naturalWidth * scale);
+      const targetH = Math.round(img.naturalHeight * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return readFileAsDataUrl(file);
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      return canvas.toDataURL('image/jpeg', 0.94);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return readFileAsDataUrl(file);
+  }
+}
 
 export async function runLocalJewelleryPrep(
   file: File,
   options: JewelleryPrepOptions = {}
 ): Promise<JewelleryPrepResponse> {
-  const imageBase64 = await readFileAsDataUrl(file);
+  const imageBase64 = await prepareUploadDataUrl(file);
 
   let res: Response;
   try {
@@ -117,7 +173,9 @@ export async function runLocalJewelleryPrep(
     });
   } catch {
     throw new Error(
-      'Local Amazon Prep server is not reachable. Start it in another terminal with: cd amazon_jewellery_images && python3 server.py'
+      PREP_API_BASE
+        ? `Jewellery Prep service (${PREP_API_BASE}) is unreachable or timed out. Please try again in a few seconds.`
+        : 'Local Amazon Prep server is not reachable. Start it in another terminal with: cd amazon_jewellery_images && python3 server.py'
     );
   }
 

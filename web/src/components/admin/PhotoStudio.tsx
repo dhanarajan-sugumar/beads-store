@@ -24,6 +24,7 @@ import {
 } from '@/utils/photoStudio';
 import {
   runLocalJewelleryPrep,
+  warmupJewelleryPrep,
   type JewelleryPrepResponse,
 } from '@/utils/jewelleryPrepApi';
 
@@ -82,6 +83,13 @@ export const PhotoStudio: React.FC = () => {
       localStorage.removeItem(LOCAL_STORAGE_KEY_NAME);
     }
   };
+
+  // Warm up Cloud Run container silently when Photo Studio opens in local/cloud prep mode
+  useEffect(() => {
+    if (engine === 'local') {
+      void warmupJewelleryPrep();
+    }
+  }, [engine]);
 
   // Clean up Object URLs on unmount
   useEffect(() => {
