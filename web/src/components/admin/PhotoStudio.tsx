@@ -591,8 +591,9 @@ export const PhotoStudio: React.FC = () => {
                 className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-gray-300 text-xs bg-white outline-none focus:border-purple-600"
               >
                 <option value="isnet-general-use">isnet-general-use (Recommended)</option>
+                <option value="birefnet-general-lite">birefnet-general-lite (High Detail • Fast)</option>
                 <option value="u2net">u2net</option>
-                <option value="birefnet-general">birefnet-general</option>
+                <option value="birefnet-general">birefnet-general (Slow on Cloud)</option>
               </select>
             </div>
 

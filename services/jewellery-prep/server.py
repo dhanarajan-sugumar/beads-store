@@ -28,6 +28,7 @@ from jewellery_prep.models import (
 )
 from jewellery_prep.processing import (
     get_available_rembg_models,
+    init_worker_session,
     process_single_image,
     validate_rembg_model,
 )
@@ -131,6 +132,10 @@ def prep_jewellery_image(req: PrepImageRequest) -> dict[str, object]:
 
         try:
             with _INFERENCE_LOCK:
+                init_worker_session(
+                    req.model,
+                    intra_op_threads=max(1, os.cpu_count() or 2),
+                )
                 diag = process_single_image(
                     in_path,
                     out_path,
