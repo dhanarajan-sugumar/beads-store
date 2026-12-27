@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import gc
 import logging
 import os
 import tempfile
@@ -134,7 +135,7 @@ def prep_jewellery_image(req: PrepImageRequest) -> dict[str, object]:
             with _INFERENCE_LOCK:
                 init_worker_session(
                     req.model,
-                    intra_op_threads=max(1, os.cpu_count() or 2),
+                    intra_op_threads=min(2, max(1, os.cpu_count() or 2)),
                 )
                 diag = process_single_image(
                     in_path,
@@ -152,6 +153,8 @@ def prep_jewellery_image(req: PrepImageRequest) -> dict[str, object]:
         except Exception as exc:
             logger.exception("Processing failed for %s: %s", req.filename, exc)
             raise HTTPException(status_code=422, detail=f"{type(exc).__name__}: {exc}") from exc
+        finally:
+            gc.collect()
 
     encoded_jpeg = base64.b64encode(out_bytes).decode("ascii")
     needs_review = bool(diag.review_reasons) or not val.passed
