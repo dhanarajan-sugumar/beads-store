@@ -16,8 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Pre-download default rembg model into the image to avoid cold-start downloads
-RUN python3 -c "from rembg import new_session; new_session('isnet-general-use')"
+# Pre-download default rembg models into the image to avoid cold-start downloads
+RUN python3 -c "from rembg import new_session; new_session('isnet-general-use'); new_session('birefnet-general')"
 
 COPY . .
 
