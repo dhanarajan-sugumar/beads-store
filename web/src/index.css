@@ -29,9 +29,24 @@
   }
 }
 
+@keyframes beadTwinkle {
+  0%, 100% {
+    opacity: 0.18;
+    transform: scale(0.85) translateY(0px);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.15) translateY(-6px);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .animate-fade-up {
     animation: fadeUp 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-bead-twinkle {
+    animation: beadTwinkle var(--twinkle-duration, 4.5s) ease-in-out var(--twinkle-delay, 0s) infinite;
   }
 }
 

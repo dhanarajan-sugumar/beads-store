@@ -21,6 +21,7 @@ export function filterProducts(
     if (category === 'other' && (product.category === 'necklace' || product.category === 'bracelet')) {
       return false;
     }
+    if (category === 'under150' && product.price_inr > 150) return false;
 
     // 2. Search query check
     if (!normalizedQuery) return true;

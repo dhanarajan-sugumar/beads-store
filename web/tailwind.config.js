@@ -7,44 +7,45 @@ export default {
   theme: {
     extend: {
       colors: {
-        ivory: '#FBF8F2', // Warm, luxurious linen pearl canvas from Figma
-        surface: '#F7F0E7', // Soft champagne header background
-        ink: '#2C1820', // High-contrast charcoal with warm plum undertone
-        muted: '#7A6E65', // Refined warm taupe for SKU and secondary text
+        ivory: '#FBF5F4', // Warm rose-pearl / blush alabaster canvas
+        surface: '#F4EAE8', // Soft dusty-rose silk header
+        ink: '#232024', // Soft editorial charcoal
+        muted: '#6E6367', // Warm charcoal-taupe
         border: {
-          DEFAULT: '#E8DFD3',
-          light: '#F0EAE1',
+          DEFAULT: '#E8D5D3',
+          light: '#F3E7E5',
         },
         plum: {
-          DEFAULT: '#42232D', // Deep royal wine for top announcement bar and footer
-          dark: '#361B24',
-          light: '#5A313E',
+          DEFAULT: '#232024', // Soft charcoal for announcement bar & footer
+          dark: '#19161A',
+          light: '#353037',
         },
         oxblood: {
-          DEFAULT: '#68273D', // Artisanal berry/plum for primary CTA buttons, tabs, price highlights
-          hover: '#541F31',
-          light: '#7E314B',
+          DEFAULT: '#232024', // Charcoal primary CTA
+          hover: '#353037',
+          light: '#474049',
         },
         gold: {
-          DEFAULT: '#9B8469', // Elegant golden-bronze for tagline and warm accents
-          light: '#B39B7E',
-          dark: '#7D664E',
+          DEFAULT: '#C0848A', // Luminous rose gold
+          light: '#D8A3A8',
+          dark: '#9E5E66',
         },
-        dark: '#42232B',
+        dark: '#232024',
         primary: {
-          50: '#FBF8F2',
-          100: '#F7F0E7',
-          200: '#E8DFD3',
-          300: '#D5C4B4',
-          400: '#B39B7E',
-          500: '#9B8469',
-          600: '#68273D',
-          700: '#541F31',
-          800: '#42232D',
-          900: '#2C1820',
+          50: '#FBF5F4',
+          100: '#F4EAE8',
+          200: '#E8D5D3',
+          300: '#D8B8B5',
+          400: '#C0848A',
+          500: '#9E5E66',
+          600: '#353037',
+          700: '#2D292E',
+          800: '#232024',
+          900: '#19161A',
         },
       },
       fontFamily: {
+        display: ['Marcellus', '"Cormorant Garamond"', 'Georgia', 'serif'],
         serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
         sans: ['Jost', 'system-ui', 'sans-serif'],
       },

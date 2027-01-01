@@ -62,7 +62,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       className="group flex flex-col cursor-pointer focus-within:ring-2 focus-within:ring-oxblood rounded-2xl animate-fade-up"
     >
       {/* 4:5 Portrait Image Crop with slow hover zoom (scale 1.04, 600ms) */}
-      <div className="relative w-full aspect-[4/5] bg-[#F2EDE4] overflow-hidden rounded-2xl border border-[#E8DFD3]/80 shadow-2xs group-hover:shadow-sm transition-all duration-300">
+      <div className="relative w-full aspect-[4/5] bg-white overflow-hidden rounded-2xl border border-[#E8D5D3] shadow-2xs group-hover:border-[#C0848A]/80 group-hover:shadow-sm transition-all duration-300">
         {(() => {
           const primaryImage = getPrimaryImage(product);
           const secondaryImage = getSecondaryImage(product);
@@ -96,14 +96,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
                 {/* Sold Out Image Overlay Badge */}
                 {product.stock_status === 'out_of_stock' && (
-                  <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-[#2C1820]/90 text-white text-[10px] font-sans font-bold tracking-wider uppercase shadow-xs backdrop-blur-xs">
+                  <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-[#232024]/90 text-[#FBF5F4] text-[10px] font-sans font-bold tracking-wider uppercase shadow-xs backdrop-blur-xs">
                     Sold Out
                   </span>
                 )}
 
-                {/* Multi-photo indicator pill (matching Figma: "2 PHOTOS") */}
+                {/* Multi-photo indicator pill */}
                 {imagesList.length > 1 && (
-                  <span className="absolute bottom-2.5 left-2.5 z-10 px-2 py-0.5 rounded-full bg-white/95 text-[#2C1820] text-[10px] font-sans font-bold tracking-wider uppercase shadow-xs border border-[#E0D7CC] backdrop-blur-xs">
+                  <span className="absolute bottom-2.5 left-2.5 z-10 px-2 py-0.5 rounded-full bg-white/95 text-[#232024] text-[10px] font-sans font-bold tracking-wider uppercase shadow-xs border border-[#E8D5D3] backdrop-blur-xs">
                     {imagesList.length} PHOTOS
                   </span>
                 )}
@@ -146,15 +146,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Product Name in Cormorant Garamond Serif */}
           <h3
-            className="font-serif font-medium text-[#2C1820] text-[18px] sm:text-[19px] tracking-normal leading-snug line-clamp-2 min-h-[46px] flex items-start group-hover:text-[#68273D] transition-colors duration-200"
+            className="font-serif font-medium text-[#232024] text-[18px] sm:text-[19px] tracking-normal leading-snug line-clamp-2 min-h-[46px] flex items-start group-hover:text-[#9E5E66] transition-colors duration-200"
             title={product.name}
           >
             {product.name}
           </h3>
 
-          {/* Price in #68273D bold */}
+          {/* Price in Charcoal bold */}
           <div className="mt-1">
-            <span className="font-sans font-bold text-[#68273D] text-[17px] tabular-nums">
+            <span className="font-sans font-bold text-[#232024] text-[17px] tabular-nums">
               {formatInrPrice(product.price_inr)}
             </span>
           </div>
@@ -168,7 +168,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               disabled
               aria-label={`${product.name} is sold out`}
               onClick={(e) => e.stopPropagation()}
-              className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E0D7CC] bg-[#F2EDE4] text-[#7A6E65] text-[11px] font-sans font-semibold tracking-[0.12em] uppercase cursor-not-allowed select-none flex items-center justify-center"
+              className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8D5D3] bg-[#F4EAE8] text-[#6E6367] text-[11px] font-sans font-semibold tracking-[0.12em] uppercase cursor-not-allowed select-none flex items-center justify-center"
             >
               Sold Out
             </button>
@@ -177,26 +177,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               type="button"
               onClick={handleAddClick}
               aria-label={`Add ${product.name} to order`}
-              className="w-full min-h-[42px] px-4 py-2 rounded-lg bg-[#68273D] hover:bg-[#541F31] text-white text-[12px] font-sans font-semibold tracking-[0.12em] uppercase shadow-2xs hover:shadow-xs active:scale-[0.99] transition-all duration-200 flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#68273D]"
+              className="w-full min-h-[42px] px-4 py-2 rounded-lg bg-[#232024] hover:bg-[#353037] text-[#FBF5F4] border border-[#C0848A]/45 text-[12px] font-sans font-semibold tracking-[0.12em] uppercase shadow-2xs hover:shadow-xs active:scale-[0.99] transition-all duration-200 flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              <Plus className="w-3.5 h-3.5 stroke-[2.5] text-[#D8A3A8]" aria-hidden="true" />
               <span>Add to order</span>
             </button>
           ) : (
             <div
-              className="w-full min-h-[42px] rounded-lg border border-[#68273D]/30 bg-[#68273D]/5 flex items-center justify-between px-1.5 shadow-2xs"
+              className="w-full min-h-[42px] rounded-lg border border-[#C0848A] bg-[#F4EAE8] flex items-center justify-between px-1.5 shadow-2xs"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
                 onClick={handleDecrement}
                 aria-label={`Decrease quantity of ${product.name}`}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#68273D] hover:bg-[#68273D]/10 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#68273D]"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#232024] hover:bg-[#E8D5D3] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gold"
               >
                 <Minus className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <span
-                className="font-sans font-bold text-xs sm:text-sm text-[#2C1820] px-2 min-w-[24px] text-center"
+                className="font-sans font-bold text-xs sm:text-sm text-[#232024] px-2 min-w-[24px] text-center"
                 aria-label={`Current quantity: ${quantityInCart}`}
               >
                 {quantityInCart} in bag
@@ -205,7 +205,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 type="button"
                 onClick={handleIncrement}
                 aria-label={`Increase quantity of ${product.name}`}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#68273D] hover:bg-[#68273D]/10 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#68273D]"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#232024] hover:bg-[#E8D5D3] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gold"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               </button>

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ProductCategory } from '@/types/database';
 
-export type FilterCategory = 'all' | ProductCategory;
+export type FilterCategory = 'all' | ProductCategory | 'under150';
 
 interface CategoryFilterProps {
   selectedCategory: FilterCategory;
@@ -11,6 +11,7 @@ interface CategoryFilterProps {
     necklace: number;
     bracelet: number;
     other: number;
+    under150?: number;
   };
 }
 
@@ -19,19 +20,21 @@ export const CategoryFilter: React.FC<CategoryFilterProps> = ({
   onSelectCategory,
   counts,
 }) => {
+  const under150Count = counts.under150 ?? 0;
   const categories: Array<{ id: FilterCategory; label: string; count: number }> = [
-    { id: 'all', label: 'All', count: counts.all },
+    { id: 'all', label: 'All pieces', count: counts.all },
     { id: 'necklace', label: 'Necklaces', count: counts.necklace },
     { id: 'bracelet', label: 'Bracelets', count: counts.bracelet },
-    { id: 'other', label: 'Other', count: counts.other },
+    ...(counts.other > 0 ? [{ id: 'other' as FilterCategory, label: 'Other', count: counts.other }] : []),
+    ...(under150Count > 0 ? [{ id: 'under150' as FilterCategory, label: 'Under ₹150', count: under150Count }] : []),
   ];
 
   return (
     <nav
       aria-label="Product categories"
-      className="sticky top-16 sm:top-20 z-20 bg-[#FBF8F2]/95 backdrop-blur-md -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-[#E8DFD3] mb-4 sm:mb-6 transition-all"
+      className="sticky top-[74px] sm:top-[88px] z-20 bg-[#FBF5F4]/95 backdrop-blur-md -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 py-2.5 border-b border-[#E8D5D3] mb-4 sm:mb-6 transition-all"
     >
-      <div className="flex items-center gap-6 sm:gap-10 overflow-x-auto pb-px no-scrollbar justify-center">
+      <div className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto pb-0.5 no-scrollbar sm:justify-center">
         {categories.map((cat) => {
           const isSelected = selectedCategory === cat.id;
           return (
@@ -40,28 +43,20 @@ export const CategoryFilter: React.FC<CategoryFilterProps> = ({
               type="button"
               onClick={() => onSelectCategory(cat.id)}
               aria-pressed={isSelected}
-              className={`min-h-[44px] py-3 px-1 relative text-[11px] sm:text-xs font-sans tracking-[0.16em] uppercase transition-colors whitespace-nowrap flex items-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-oxblood ${
+              className={`min-h-[40px] px-4 py-1.5 rounded-full border text-xs font-sans tracking-wide transition-colors whitespace-nowrap flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold shrink-0 ${
                 isSelected
-                  ? 'text-[#68273D] font-bold'
-                  : 'text-[#7A6E65] hover:text-[#2C1820] font-medium'
+                  ? 'bg-[#232024] border-[#C0848A] text-[#FBF5F4] font-semibold shadow-2xs'
+                  : 'bg-white/85 border-[#C0848A]/60 text-[#232024] hover:bg-[#F4EAE8] font-medium'
               }`}
             >
               <span>{cat.label}</span>
               <span
-                className={`text-[10px] sm:text-[11px] tracking-normal font-sans ${
-                  isSelected ? 'text-[#68273D] font-bold' : 'text-[#7A6E65]'
+                className={`text-[11px] font-sans ${
+                  isSelected ? 'text-[#D8A3A8]' : 'text-[#6E6367]'
                 }`}
               >
                 ({cat.count})
               </span>
-
-              {/* Bold active underline in #68273D */}
-              {isSelected && (
-                <span
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#68273D]"
-                  aria-hidden="true"
-                />
-              )}
             </button>
           );
         })}

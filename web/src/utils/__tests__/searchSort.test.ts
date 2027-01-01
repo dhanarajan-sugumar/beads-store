@@ -83,6 +83,14 @@ describe('searchSort - filterProducts', () => {
     const others = filterProducts(mockProducts, '', 'other');
     expect(others).toHaveLength(1);
     expect(others[0].id).toBe('prod-4');
+
+    const budgetSample = [
+      { ...mockProducts[1], price_inr: 149 },
+      { ...mockProducts[0], price_inr: 549 },
+    ];
+    const under150 = filterProducts(budgetSample, '', 'under150');
+    expect(under150).toHaveLength(1);
+    expect(under150[0].price_inr).toBe(149);
   });
 
   it('searches by product name case-insensitively', () => {
